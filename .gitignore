@@ -1,0 +1,8 @@
+/work/
+/reports/
+/dist/
+__pycache__/
+*.pyc
+.venv/
+*.log
+sync-experiment-status.json

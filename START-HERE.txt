@@ -1,0 +1,26 @@
+JJKNetLab 0.1.4 - Windows PC
+
+1. Extract the entire ZIP (right-click > Extract All).
+2. Close Cursed Clash, then double-click INSTALL.cmd.
+3. After success, start the game normally. Allow about 30 seconds for activation.
+
+INSTALL.cmd installs or updates and ENABLES the NoOutOfSyncError experiment.
+Steam detection is automatic. If asked, paste the game's installation folder.
+No separate loader download, Python installation or DLL copying is required.
+Each friend needs the same mod and supported executable build for a group test.
+
+EXPERIMENTAL: the flag was verified enabled on one PC, but multiplayer
+connection stability has NOT been demonstrated. This does not remove frame
+sync or create a custom server. Unsupported executable builds are refused.
+
+DISABLE-EXPERIMENT.cmd: close the game, run this, then restart; logging stays.
+COLLECT-LOGS.cmd: saves a local report; run before restarting after an error.
+UNINSTALL.cmd: close the game, then remove this package's files.
+
+See README.md for supported build, troubleshooting and technical details.
+Read docs/DEVELOPER-HANDOFF.md for another developer/AI to continue the work.
+The advanced folder contains separate logging-only and timeout test buttons;
+they are not needed for the standard sync-error experiment.
+
+Project: https://github.com/AllanSangle/JJK_cursed_clash_fix
+Download: https://github.com/AllanSangle/JJK_cursed_clash_fix/releases/latest/download/JJKNetLab.zip

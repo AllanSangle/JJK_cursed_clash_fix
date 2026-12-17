@@ -1,0 +1,62 @@
+JJKNetLab 0.1.4 validation
+
+AUTOMATED CHECKS: 27 PASS
+11 Lua logger/timeout tests, 10 installer integration tests, 6 sync experiment
+tests. The tests run with Lua mocks (lupa) or disposable Windows game fixtures.
+They cover bounded game-thread jobs, Observe leaving timeouts unchanged,
+positive-only timeout increases, receive counter activity, object replacement,
+opt-in activation, actor lifecycle calls and cleanup on failed completion,
+native setter scheduling, install/update/removal and preserving existing files.
+Additional 0.1.4 checks cover one-step install/update, an EXE path, interactive
+folder fallback/cancellation, and unsupported-build rejection before any writes
+on both fresh and existing installations. All 27 passed on Windows.
+They are not multiplayer tests.
+
+LIVE VERIFICATION (0.1.3 runtime; unchanged in 0.1.4 except version label)
+Installed 0.1.3 with timeout mode Observe and sync-error experiment opted in.
+The previous native GameDebugManager reference was null in main-menu play.
+The revised module spawned GameDebugManager through Unreal GameplayStatics,
+disabled its tick/collision, hid it and assigned AbramsGameInstance.GameDebugManager.
+The native OnSetDebugNetworkNoOutOfSyncError(true) call returned successfully.
+The process remained running and responding.
+
+Two independent read-only approaches verified the current manager's flag:
+1. Read the manager address emitted by the mod during the baseline and applied
+   phases. NoOutOfSyncError was 1 at both phases.
+2. Follow the game's own weak singleton getter to AbramsGameInstance, resolve
+   GameDebugManager at +0x268, decode its class FName as GameDebugManager, and
+   read NoOutOfSyncError at manager+0x776. Value was 1.
+The constructor initialized the new manager's flag to 1 before the setter;
+creating the manager is the primary experimental difference from stock behavior.
+The adjacent snapshot byte was also 1; its complete semantics are unverified.
+
+Historical readback evidence remains local to the original test PC and is excluded
+from the distributable ZIP. All raw-offset reads are external and READ ONLY.
+The installed Lua uses reflected functions/properties and proper actor spawning,
+not raw-offset writes. The experiment installer gates on the exact executable:
+d12ee78171007e841008a8de41d29148c3a29125fd9f488d64f895120b3b804d
+
+PREVIOUS BASELINE
+0.1.0 successfully loaded alongside OnlineFix and registered seven hooks.
+One user-reported immediate match failure closed the beacon without emitting
+the registered network-error callback. That did not establish a timeout cause.
+0.1.1 corrected omitted driver settings and added receive-counter tracking.
+0.1.2's attempted DebugParameter initialization never activated. 0.1.3 corrects
+the target to the game instance's debug-manager actor.
+
+STILL UNVERIFIED
+- Whether shipping multiplayer code actually honors NoOutOfSyncError.
+- Whether a four-player match stops disconnecting with the experiment.
+- Whether all four simulations remain consistent during an error condition.
+- The broader effects of introducing the normally absent debug manager.
+- Actual multiplayer behavior of the separate Grace timeout test.
+
+REPRODUCE AUTOMATED TESTS (Python with lupa; Windows for installer tests)
+  python tests/test_mod.py
+  python tests/test_installer.py
+  python tests/test_sync_experiment.py
+
+0.1.4 PACKAGING
+The installer UX changed; no new multiplayer result is claimed. The optional
+portable verifier uses the same native singleton path as the successful local
+readback. It is not part of normal installation.

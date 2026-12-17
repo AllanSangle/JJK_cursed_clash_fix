@@ -1,0 +1,86 @@
+# JJKNetLab — Cursed Clash disconnect experiment
+
+A Windows mod for testing the game's `NoOutOfSyncError` flag when a private multiplayer group gets mid-match network errors.
+
+**Experimental: the flag has been enabled and independently verified on one PC. A fix for multiplayer disconnects has not yet been demonstrated.** This does not create a server or remove frame synchronization.
+
+## Install in three steps
+
+1. **[Download JJKNetLab.zip](https://github.com/AllanSangle/JJK_cursed_clash_fix/releases/latest/download/JJKNetLab.zip)** and choose **Extract All**. Open the extracted `JJKNetLab` folder.
+2. Close Cursed Clash. Double-click **`INSTALL.cmd`** and wait for the success message.
+3. Start the game normally. Allow about **30 seconds** after the mod initializes, then try a private match.
+
+That's the whole installation. The button installs or updates the loader and mod, **enables the sync-error experiment**, and leaves timeouts unchanged. No Python, Git, separate mod-loader download, or manual DLL copying is needed. Run it from the extracted folder, not inside the ZIP.
+
+Steam libraries are detected automatically. If detection fails, the installer asks for the game folder: in Steam, right-click the game → **Manage → Browse local files**, then paste that folder's path. Keep the extracted package for the buttons below.
+
+For an equivalent four-player test, **all four friends should install this version on the same supported build**. The experiment is currently only verified on the original test PC; installing it on one PC does not establish its behavior on other clients.
+
+## Four buttons
+
+| Button | What it does |
+| --- | --- |
+| `INSTALL.cmd` | Installs or updates and enables the experiment. Close the game first. |
+| `DISABLE-EXPERIMENT.cmd` | Disables the experiment, keeps logging. Close the game and restart afterward. |
+| `COLLECT-LOGS.cmd` | Saves a local report under `reports`. Can run while the game is open. |
+| `UNINSTALL.cmd` | Removes this package's files and preserves original game files. Close the game first. |
+
+Logs and runtime cache left after uninstall are kept in a `JJKNetLab-logs-*` folder next to the game executable. Reports are never uploaded automatically.
+
+## Supported build
+
+Windows PC only. The experiment requires the exact executable inspected during development:
+
+```text
+Steam manifest build: 20777871
+Executable: Jujutsu Kaisen CC.exe (111301392 bytes)
+SHA256: d12ee78171007e841008a8de41d29148c3a29125fd9f488d64f895120b3b804d
+```
+
+The installer checks the hash before changing files. **A different build is refused.** Do not bypass that check. The original test group used OnlineFix, but no OnlineFix files, game executable, or authentication modifications are included. Compatibility with other builds or networking setups is unverified.
+
+An existing unrelated UE4SS/`dwmapi.dll` setup is preserved and blocks installation. This package does not merge arbitrary mod-loader setups. Original game files and saves remain untouched.
+
+## What this changes
+
+The experiment creates the normally absent `GameDebugManager` actor through Unreal's actor lifecycle, hides it, disables its tick and collision, and calls `OnSetDebugNetworkNoOutOfSyncError(true)`. Independent memory reads verified the correct manager's flag as `1`.
+
+The newly created manager already initialized that flag to `1`; **creating the manager is the main experimental change**. Whether shipping multiplayer code honors the flag, and the broader effects of introducing this actor, remain unknown. Avoid treating conflicting health, hits, or match results as a successful fix just because no error appears.
+
+Changes are applied again each launch while enabled. Disabling and restarting restores normal initialization. Timeout mode stays `Observe`; the separate timeout experiment under `advanced` is not needed for this test.
+
+## If it still disconnects
+
+Run `COLLECT-LOGS.cmd` on each available player's PC **before restarting the game**. Reports contain tagged mod events and hashes of relevant binaries, not saves, account IDs, IP addresses, or the complete loader log. Review any report before posting it.
+
+[Open an issue](https://github.com/AllanSangle/JJK_cursed_clash_fix/issues/new) with the mod version, number of players, approximate time until disconnection, which player failed first, and whether every client had the experiment enabled. No permanent fix is promised.
+
+## Troubleshooting
+
+| Message/problem | Action |
+| --- | --- |
+| Close Cursed Clash | Exit the game, then run the button again. The installer does not terminate it. |
+| Restricted to the inspected executable | Your build differs. This experiment cannot be installed on it. |
+| Existing loader/mod setup | Keep that setup intact; a manual compatibility review is needed. |
+| Installed file changed | Preserve your edits and review the conflict. The installer refuses to overwrite them. |
+| Game folder not found | Paste the folder opened by Steam's **Browse local files**, or the game EXE's path. |
+| Access denied writing the game folder | Use an account with write access to that game folder. |
+| No mod events in report | Loader compatibility/loading is unverified. Do not assume the experiment is active. |
+
+## Development and evidence
+
+- [Developer handoff and exact-build findings](docs/DEVELOPER-HANDOFF.md)
+- [Validation results](TEST-RESULTS.txt)
+- [Third-party notices](THIRD-PARTY-NOTICES.md)
+- `mod/Scripts`: Lua sources; `Manage.ps1`: installer; `tests`: automated checks.
+- `tools/verify_sync_flag.py`: optional read-only live verifier; Python is only needed for development tools/tests.
+- `tools/build_release.py`: creates the distributable ZIP, excluding local reports and scratch files.
+
+To run the tests on Windows with Python:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+JJKNetLab source is MIT licensed. The bundled UE4SS runtime retains its own license. This project is not affiliated with the game's publishers or developers.
