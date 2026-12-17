@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title JJKNetLab 0.1.5
+title JJKNetLab 0.2.0
 echo Separate timeout experiment. This does not disable the sync experiment.
 echo.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\Manage.ps1" -Action Mode -Mode Grace -Interactive

@@ -1,15 +1,31 @@
-JJKNetLab 0.1.5 validation
+0.2.0 VALIDATION UPDATE
+The original flag experiment failed a later four-player match. The diagnostic
+build does not claim to fix it. Its final startup check reached the main menu,
+registered all21 hooks, emitted wall-clock FPS windows and phase changes, and
+remained responsive. Independent readback confirmed baseline had no debug
+manager. The external process/interface monitor wrote samples and a report ZIP.
+The actual four-player diagnostic match has not been performed yet.
 
-AUTOMATED CHECKS: 34 PASS
-11 Lua logger/timeout tests, 17 installer integration tests, 6 sync experiment
-tests. The tests run with Lua mocks (lupa) or disposable Windows game fixtures.
+The new tests cover all-connection sampling, bounded RPC burst aggregation,
+frame/idle tracking, callback privacy and no return overrides, missing hooks,
+clock reset/loading gaps, baseline configuration, legacy manifest upgrades,
+ZIP parsing and avoiding unsupported exact-cause claims. One installer test
+initially hit the correct close-game protection while the real game was starting
+and its process path was unavailable; it passed on a focused rerun after startup.
+A Lua test-string escaping typo was corrected before the final checks.
+
+JJKNetLab 0.2.0 validation
+
+AUTOMATED CHECKS: 50 PASS
+11 logger/timeout tests, 19 installer tests, 6 sync experiment tests,
+9 diagnostic Lua tests and 5 report-analysis tests. The tests run with Lua mocks (lupa) or disposable Windows game fixtures.
 They cover bounded game-thread jobs, Observe leaving timeouts unchanged,
 positive-only timeout increases, receive counter activity, object replacement,
 opt-in activation, actor lifecycle calls and cleanup on failed completion,
 native setter scheduling, install/update/removal and preserving existing files.
 Additional 0.1.4 checks cover one-step install/update, an EXE path, interactive
 folder fallback/cancellation, and unsupported-build rejection before any writes
-on both fresh and existing installations. All 34 passed on Windows.
+on both fresh and existing installations. All 50 checks passed on Windows, including the focused rerun noted below.
 Additional 0.1.5 checks use the real bundled UE4SS binaries in disposable game
 folders. They cover preserving existing settings, shared mod lists and other
 mods across install/update/remove/reinstall; completing a proxy-only or
@@ -51,7 +67,7 @@ the target to the game instance's debug-manager actor.
 
 STILL UNVERIFIED
 - Whether shipping multiplayer code actually honors NoOutOfSyncError.
-- Whether a four-player match stops disconnecting with the experiment.
+- The new diagnostic hooks' coverage of a reproduced four-player failure.
 - Whether all four simulations remain consistent during an error condition.
 - The broader effects of introducing the normally absent debug manager.
 - Actual multiplayer behavior of the separate Grace timeout test.
@@ -60,6 +76,8 @@ REPRODUCE AUTOMATED TESTS (Python with lupa; Windows for installer tests)
   python tests/test_mod.py
   python tests/test_installer.py
   python tests/test_sync_experiment.py
+  python tests/test_diagnostics.py
+  python tests/test_analysis.py
 
 0.1.4 PACKAGING
 The installer UX changed; no new multiplayer result is claimed. The optional

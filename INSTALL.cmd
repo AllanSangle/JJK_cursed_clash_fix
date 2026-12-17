@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title JJKNetLab 0.1.5
+title JJKNetLab 0.2.0
 echo Install or update JJKNetLab and enable the NoOutOfSyncError experiment.
 echo.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Manage.ps1" -Action Setup -Mode Observe -SyncErrorExperiment -Interactive

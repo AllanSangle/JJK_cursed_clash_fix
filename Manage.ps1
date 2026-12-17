@@ -1,10 +1,14 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Setup','Install','Update','Mode','Collect','Remove')][string]$Action = 'Install',
+    [ValidateSet('Locate','Setup','Install','Update','Mode','Collect','Remove')][string]$Action = 'Install',
     [ValidateSet('Observe','Grace')][string]$Mode = 'Observe',
     [string]$GameDir,
     [switch]$SyncErrorExperiment,
-    [switch]$Interactive
+    [switch]$Interactive,
+    [switch]$Diagnostics,
+    [ValidatePattern('^[A-Za-z0-9_-]{1,32}$')][string]$TestRun = 'manual',
+    [ValidateSet('P1','P2','P3','P4')][string]$PlayerLabel = 'P1',
+    [ValidateSet('unknown','host','client')][string]$PlayerRole = 'unknown'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -73,7 +77,7 @@ function Assert-Closed([string]$Directory) {
 function Read-State([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { throw 'No JJKNetLab installation record was found.' }
     $record = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
-    if ($record.product -ne 'JJKNetLab' -or $record.version -notin @('0.1.0','0.1.1','0.1.2','0.1.3','0.1.4','0.1.5')) { throw 'Unrecognized installation record.' }
+    if ($record.product -ne 'JJKNetLab' -or $record.version -notin @('0.1.0','0.1.1','0.1.2','0.1.3','0.1.4','0.1.5','0.2.0')) { throw 'Unrecognized installation record.' }
     return $record
 }
 function Uses-SharedRuntime($Record) {
@@ -141,6 +145,7 @@ catch {
     if (-not $GameDir) { throw 'Cancelled. No files were changed.' }
     $binaryDir = Resolve-Game
 }
+if ($Action -eq 'Locate') { Write-Output $binaryDir; return }
 $statePath = Safe-Child $binaryDir 'JJKNetLab-install.json'
 if ($Action -eq 'Setup') {
     $Action = if (Test-Path -LiteralPath $statePath) { 'Update' } else { 'Install' }
@@ -157,6 +162,10 @@ function Experiment-Settings {
     $status = Safe-Child $binaryDir 'ue4ss\Mods\JJKNetLab\sync-experiment-status.json'
     if ($status.Contains(']==]')) { throw 'Unsupported characters in the installation path.' }
     return "return { Enabled = true, CreateIfMissing = true, StatusPath = [==[$status]==] }"
+}
+function Diagnostic-Settings {
+    $enabled = if ($Diagnostics) { 'true' } else { 'false' }
+    return "return { Enabled = $enabled, Run = `"$TestRun`", Player = `"$PlayerLabel`", Role = `"$PlayerRole`" }"
 }
 
 switch ($Action) {
@@ -186,7 +195,7 @@ switch ($Action) {
             New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($dest)) -Force | Out-Null
             Copy-Item -LiteralPath (Safe-Child $runtime $relative) -Destination $dest
         }
-        foreach ($name in @('main.lua','policy.lua','settings.lua','sync_experiment.lua','sync_settings.lua')) {
+        foreach ($name in @('main.lua','policy.lua','settings.lua','sync_experiment.lua','sync_settings.lua','diagnostics.lua','diagnostics_settings.lua')) {
             Copy-Item -LiteralPath (Join-Path $packageRoot "mod\Scripts\$name") -Destination (Join-Path $payload "ue4ss\Mods\JJKNetLab\Scripts\$name")
         }
         if ($sharedRuntime) {
@@ -197,6 +206,7 @@ switch ($Action) {
         }
         Write-Utf8 (Join-Path $payload 'ue4ss\Mods\JJKNetLab\Scripts\settings.lua') "return { Mode = `"$Mode`", GraceSeconds = 60 }`n"
         Write-Utf8 (Join-Path $payload 'ue4ss\Mods\JJKNetLab\Scripts\sync_settings.lua') (Experiment-Settings)
+        Write-Utf8 (Join-Path $payload 'ue4ss\Mods\JJKNetLab\Scripts\diagnostics_settings.lua') (Diagnostic-Settings)
         $files = @()
         $copyFiles = @()
         foreach ($file in Get-ChildItem -LiteralPath $payload -Recurse -File) {
@@ -211,7 +221,7 @@ switch ($Action) {
             if (-not $sharedRuntime -or $modFile) { $files += $entry }
         }
         $ownership = if ($sharedRuntime) { 'shared' } else { 'owned' }
-        $record = [pscustomobject]@{product='JJKNetLab';version='0.1.5';mode=$Mode;runtimeOwnership=$ownership;files=$files}
+        $record = [pscustomobject]@{product='JJKNetLab';version='0.2.0';mode=$Mode;runtimeOwnership=$ownership;files=$files}
         # Write a recovery record before copying. Install the proxy last, after all payload files.
         Save-State $record $statePath
         foreach ($entry in @($copyFiles | Sort-Object @{Expression={if ($_.path -eq 'dwmapi.dll') {1} else {0}}})) {
@@ -237,7 +247,7 @@ switch ($Action) {
                 throw "Installed file changed or missing; preserving it: $($entry.path)"
             }
         }
-        foreach ($name in @('sync_experiment.lua','sync_settings.lua')) {
+        foreach ($name in @('sync_experiment.lua','sync_settings.lua','diagnostics.lua','diagnostics_settings.lua')) {
             $relative = "ue4ss\Mods\JJKNetLab\Scripts\$name"
             $entry = @($record.files | Where-Object { $_.path -eq $relative })
             if ($entry.Count -eq 0 -and (Test-Path -LiteralPath (Safe-Child $binaryDir $relative))) {
@@ -247,21 +257,22 @@ switch ($Action) {
         $backup = Join-Path $packageRoot ('work\update-backup-' + [Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $backup -Force | Out-Null
         Copy-Item -LiteralPath $statePath -Destination (Join-Path $backup 'JJKNetLab-install.json')
-        foreach ($name in @('main.lua','policy.lua','sync_experiment.lua','sync_settings.lua')) {
+        foreach ($name in @('main.lua','policy.lua','sync_experiment.lua','sync_settings.lua','diagnostics.lua','diagnostics_settings.lua')) {
             $relative = "ue4ss\Mods\JJKNetLab\Scripts\$name"
             $file = Safe-Child $binaryDir $relative
             if (Test-Path -LiteralPath $file) { Copy-Item -LiteralPath $file -Destination (Join-Path $backup $name) }
             Copy-Item -LiteralPath (Join-Path $packageRoot "mod\Scripts\$name") -Destination $file
             if ($name -eq 'sync_settings.lua') { Write-Utf8 $file (Experiment-Settings) }
+            if ($name -eq 'diagnostics_settings.lua') { Write-Utf8 $file (Diagnostic-Settings) }
             $entry = @($record.files | Where-Object { $_.path -eq $relative })
             if ($entry.Count -eq 0) {
                 $record.files = @($record.files) + [pscustomobject]@{path=$relative;sha256=(File-Hash $file)}
             } else { $entry[0].sha256 = File-Hash $file }
         }
-        $record.version = '0.1.5'
+        $record.version = '0.2.0'
         Save-State $record $statePath
         Set-Mode $record $binaryDir $statePath
-        Write-Output 'Updated JJKNetLab to 0.1.5.'
+        Write-Output 'Updated JJKNetLab to 0.2.0.'
         Write-Output "NoOutOfSyncError experiment requested: $($SyncErrorExperiment.IsPresent)"
     }
     'Mode' { Set-Mode (Read-State $statePath) $binaryDir $statePath }
@@ -275,7 +286,8 @@ switch ($Action) {
         }
         Write-Utf8 (Join-Path $reportDir 'JJKNetLab-events.log') ($lines -join "`n")
         $hashes = @()
-        foreach ($name in @('Jujutsu Kaisen CC.exe','OnlineFix64.dll','winmm.dll')) {
+        foreach ($name in @('Jujutsu Kaisen CC.exe','OnlineFix64.dll','winmm.dll','dwmapi.dll','ue4ss\UE4SS.dll',
+            'ue4ss\Mods\JJKNetLab\Scripts\main.lua','ue4ss\Mods\JJKNetLab\Scripts\diagnostics.lua')) {
             $path = Safe-Child $binaryDir $name
             if (Test-Path -LiteralPath $path) {
                 $hashes += [pscustomobject]@{file=$name;sha256=(File-Hash $path);bytes=(Get-Item -LiteralPath $path).Length}
@@ -285,6 +297,12 @@ switch ($Action) {
         if (Test-Path -LiteralPath $statePath) { $modeName = (Read-State $statePath).mode }
         $version = if (Test-Path -LiteralPath $statePath) { (Read-State $statePath).version } else { 'not-installed' }
         $meta = [pscustomobject]@{product='JJKNetLab';version=$version;mode=$modeName;eventLines=$lines.Count;hashes=$hashes}
+        $syncPath = Safe-Child $binaryDir 'ue4ss\Mods\JJKNetLab\Scripts\sync_settings.lua'
+        $diagPath = Safe-Child $binaryDir 'ue4ss\Mods\JJKNetLab\Scripts\diagnostics_settings.lua'
+        $syncEnabled = (Test-Path -LiteralPath $syncPath) -and ([IO.File]::ReadAllText($syncPath) -match 'Enabled\s*=\s*true')
+        $diagEnabled = (Test-Path -LiteralPath $diagPath) -and ([IO.File]::ReadAllText($diagPath) -match 'Enabled\s*=\s*true')
+        $meta | Add-Member -NotePropertyName syncExperimentConfigured -NotePropertyValue $syncEnabled
+        $meta | Add-Member -NotePropertyName diagnosticsConfigured -NotePropertyValue $diagEnabled
         Write-Utf8 (Join-Path $reportDir 'metadata.json') ($meta | ConvertTo-Json -Depth 5)
         Write-Output "Report saved: $reportDir"
         if ($lines.Count -eq 0) { Write-Output 'No mod events found. Runtime compatibility/loading is not verified; this does not mean the connection is healthy.' }

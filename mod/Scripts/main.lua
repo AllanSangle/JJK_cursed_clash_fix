@@ -1,8 +1,9 @@
--- JJKNetLab 0.1.5. Experimental UE4SS mod; not a replacement server.
+-- JJKNetLab 0.2.0. Experimental UE4SS mod; not a replacement server.
 -- Uses reflected properties only, with no hard-coded addresses or packet changes.
 local settings = require("settings")
 local policy = require("policy")
 local syncExperiment = require("sync_experiment")
+local diagnostics = require("diagnostics")
 local dirty = true
 local hooks = {}
 local hookAttempts = 0
@@ -37,6 +38,7 @@ local function event(name, detail)
     -- Sync-wait calls may repeat every frame. Bound the logging cost.
     if lastEvent[name] == nil or now - lastEvent[name] >= 2 then
         log("event=" .. name .. (detail and (" " .. detail) or ""))
+        diagnostics.event(name, detail)
         lastEvent[name] = now
     end
     dirty = true
@@ -210,8 +212,9 @@ local function installHooks()
     end
 end
 
-log("version=0.1.5 mode=" .. tostring(settings.Mode) .. " grace_seconds=" .. tostring(settings.GraceSeconds))
+log("version=0.2.0 mode=" .. tostring(settings.Mode) .. " grace_seconds=" .. tostring(settings.GraceSeconds))
 log("experimental=true disconnect_cause_and_multiplayer_effect_not_yet_validated")
+diagnostics.start(log)
 
 for _, class in ipairs({"/Script/Engine.NetDriver", "/Script/OnlineSubsystemUtils.OnlineBeacon"}) do
     local ok = pcall(NotifyOnNewObject, class, function() dirty = true end)
@@ -222,17 +225,21 @@ end
 -- the timer thread, and never queue an unbounded backlog while the game is paused.
 local pending = false
 local ticks = 0
-LoopAsync(2000, function()
+local interval = diagnostics.enabled and 500 or 2000
+local multiplier = diagnostics.enabled and 4 or 1
+LoopAsync(interval, function()
     if pending then return false end
     pending = true
     local queued = pcall(ExecuteInGameThread, function()
         local ok = pcall(function()
             ticks = ticks + 1
-            if ticks == 1 or ticks % 5 == 0 then syncExperiment.tick(log) end
-            if hookAttempts < 12 and (ticks == 1 or ticks % 5 == 0) then installHooks() end
-            if dirty or ticks % 30 == 0 then dirty = false; discover() end
+            if ticks == 1 or ticks % (5 * multiplier) == 0 then syncExperiment.tick(log) end
+            if hookAttempts < 12 and (ticks == 1 or ticks % (5 * multiplier) == 0) then installHooks() end
+            if dirty or ticks % (30 * multiplier) == 0 then dirty = false; discover() end
             sample()
-            if ticks % 30 == 0 then
+            local diagnosed = pcall(diagnostics.tick, objects)
+            if not diagnosed then warning("diagnostics", "diagnostics_sample_failed=true") end
+            if ticks % (30 * multiplier) == 0 then
                 local count, ready = 0, 0
                 for _ in pairs(objects) do count = count + 1 end
                 for _ in pairs(hooks) do ready = ready + 1 end

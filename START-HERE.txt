@@ -1,29 +1,34 @@
-JJKNetLab 0.1.5 - Windows PC
+JJKNetLab 0.2.0 - FOUR-PLAYER DIAGNOSTIC TEST
 
-1. Extract the entire ZIP (right-click > Extract All).
-2. Close Cursed Clash, then double-click INSTALL.cmd.
-3. After success, start the game normally. Allow about 30 seconds for activation.
+1. All four download this version and Extract All into a new folder.
+2. Close the game. Double-click DIAGNOSE.cmd.
+3. Use the SAME round name (e.g. baseline1), UNIQUE labels P1/P2/P3/P4,
+   and select host/client correctly. All choose BASELINE for the first round.
+4. Start the game normally when prompted. Keep the diagnostic window open.
+5. After the network error, Alt+Tab to that window and press E.
+   It records 15 more seconds, then saves a ZIP automatically.
+6. Send each player's ZIP shown after SEND THIS ZIP for comparison.
 
-INSTALL.cmd installs or updates and ENABLES the NoOutOfSyncError experiment.
-Steam detection is automatic. If asked, paste the game's installation folder.
-No separate loader download, Python installation or DLL copying is required.
-An existing supported UE4SS v4.0.0 installation is reused; settings, mod lists
-and other mods are preserved. A recognized partial loader is completed.
-Uninstall keeps a reused/shared UE4SS installation in place.
-Each friend needs the same mod and supported executable build for a group test.
+After a successful match press Q in the diagnostic window. Exiting the game
+also finishes capture. Nothing is uploaded automatically; no Python is needed.
 
-EXPERIMENTAL: the flag was verified enabled on one PC, but multiplayer
-connection stability has NOT been demonstrated. This does not remove frame
-sync or create a custom server. Unsupported executable builds are refused.
+BASELINE disables NoOutOfSyncError and keeps normal timeouts. It still includes
+the diagnostic hooks. FLAG enables the original experiment for a separate
+comparison run. Start with two repeatable baseline rounds; change one variable
+at a time. Read docs/DIAGNOSTIC-TEST.md for the full protocol and limitations.
 
-DISABLE-EXPERIMENT.cmd: close the game, run this, then restart; logging stays.
-COLLECT-LOGS.cmd: saves a local report; run before restarting after an error.
-UNINSTALL.cmd: close the game, then remove this package's files.
+This diagnostic build may narrow the failure to a link, input/simulation stall,
+performance issue or shutdown callback. Some native failure paths are not
+exposed to Lua, so an exact cause is not guaranteed.
 
-See README.md for supported build, troubleshooting and technical details.
-Read docs/DEVELOPER-HANDOFF.md for another developer/AI to continue the work.
-The advanced folder contains separate logging-only and timeout test buttons;
-they are not needed for the standard sync-error experiment.
+Ordinary INSTALL.cmd enables the original flag experiment and turns detailed
+diagnostics OFF. Use DIAGNOSE.cmd for this test, not INSTALL.cmd.
+DISABLE-EXPERIMENT.cmd returns to ordinary logging after a restart.
+COLLECT-LOGS.cmd saves game events if you need to collect manually.
+UNINSTALL.cmd removes JJKNetLab, preserving a pre-existing shared UE4SS loader.
+
+Existing supported UE4SS v4.0.0 is reused. Unknown loader binaries are preserved.
+The flag experiment still requires the exact supported game executable.
 
 Project: https://github.com/AllanSangle/JJK_cursed_clash_fix
 Download: https://github.com/AllanSangle/JJK_cursed_clash_fix/releases/latest/download/JJKNetLab.zip

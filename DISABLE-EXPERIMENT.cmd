@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title JJKNetLab 0.1.5
+title JJKNetLab 0.2.0
 echo Disable the sync experiment and keep the logger. Close the game first.
 echo.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Manage.ps1" -Action Update -Mode Observe -Interactive

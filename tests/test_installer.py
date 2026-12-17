@@ -89,7 +89,7 @@ class InstallerTests(unittest.TestCase):
         record_path.write_text(json.dumps(record))
         self.run_manager('Update')
         record = json.loads(record_path.read_text())
-        self.assertEqual(record['version'],'0.1.5')
+        self.assertEqual(record['version'],'0.2.0')
         self.assertEqual(record['mode'],'Observe')
         self.run_manager('Remove')
 
@@ -107,7 +107,7 @@ class InstallerTests(unittest.TestCase):
         record['version'] = '0.1.3'
         record_path.write_text(json.dumps(record))
         self.run_manager('Setup')
-        self.assertEqual(json.loads(record_path.read_text())['version'], '0.1.5')
+        self.assertEqual(json.loads(record_path.read_text())['version'], '0.2.0')
         self.run_manager('Remove')
 
     def test_experiment_rejects_wrong_build_before_install_or_update(self):
@@ -166,7 +166,7 @@ class InstallerTests(unittest.TestCase):
         self.assert_snapshot_preserved(before)
         state = json.loads((self.game/'JJKNetLab-install.json').read_text())
         self.assertEqual(state['runtimeOwnership'], 'shared')
-        self.assertEqual(len(state['files']), 6)
+        self.assertEqual(len(state['files']), 8)
         self.assertTrue(all(f['path'].startswith('ue4ss\\Mods\\JJKNetLab\\') for f in state['files']))
         self.assertTrue((mods/'JJKNetLab/enabled.txt').exists())
         self.run_manager('Setup')
@@ -240,6 +240,38 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
         self.run_manager('Remove')
         self.assertEqual((self.game/'ue4ss/UE4SS.dll').read_bytes(), b'user updated UE4SS')
+
+    def test_diagnostic_baseline_config_and_collection(self):
+        self.run_manager('Setup',extra=['-Diagnostics','-TestRun','round1','-PlayerLabel','P2','-PlayerRole','client'])
+        scripts=self.game/'ue4ss/Mods/JJKNetLab/Scripts'
+        self.assertIn('Enabled = true', (scripts/'diagnostics_settings.lua').read_text())
+        self.assertIn('round1',(scripts/'diagnostics_settings.lua').read_text())
+        self.assertIn('Enabled = false',(scripts/'sync_settings.lua').read_text())
+        result=self.run_manager('Collect')
+        folder=pathlib.Path(result.stdout.split('Report saved: ')[1].splitlines()[0])
+        metadata=json.loads((folder/'metadata.json').read_text())
+        self.assertTrue(metadata['diagnosticsConfigured'])
+        self.assertFalse(metadata['syncExperimentConfigured'])
+        self.run_manager('Setup')
+        self.assertIn('Enabled = false',(scripts/'diagnostics_settings.lua').read_text())
+
+    def test_upgrade_pre_diagnostic_manifest_adds_new_owned_files(self):
+        self.run_manager('Setup')
+        path=self.game/'JJKNetLab-install.json'
+        record=json.loads(path.read_text())
+        record['version']='0.1.5'
+        keep=[]
+        for entry in record['files']:
+            if pathlib.PureWindowsPath(entry['path']).name in ('diagnostics.lua','diagnostics_settings.lua'):
+                (self.game/entry['path']).unlink()
+            else: keep.append(entry)
+        record['files']=keep
+        record.pop('runtimeOwnership',None)
+        path.write_text(json.dumps(record))
+        self.run_manager('Setup',extra=['-Diagnostics'])
+        record=json.loads(path.read_text())
+        self.assertTrue(any(e['path'].endswith('diagnostics.lua') for e in record['files']))
+        self.run_manager('Remove')
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

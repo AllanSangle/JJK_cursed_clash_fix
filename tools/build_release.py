@@ -9,6 +9,7 @@ RUNTIME_SHA256 = '251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e
 ROOT_FILES = [
     'INSTALL.cmd', 'DISABLE-EXPERIMENT.cmd', 'COLLECT-LOGS.cmd', 'UNINSTALL.cmd',
     'Manage.ps1', 'README.md', 'START-HERE.txt', 'TEST-RESULTS.txt', 'LICENSE',
+    'DIAGNOSE.cmd', 'Diagnostic-Test.ps1',
     'THIRD-PARTY-NOTICES.md', 'requirements-dev.txt',
 ]
 DIRECTORIES = ['advanced', 'mod', 'tests', 'tools', 'docs', 'vendor']

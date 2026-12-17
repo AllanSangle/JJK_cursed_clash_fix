@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title JJKNetLab 0.1.5
+title JJKNetLab 0.2.0
 echo Install or update logging only. The sync experiment will be disabled.
 echo.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\Manage.ps1" -Action Setup -Mode Observe -Interactive

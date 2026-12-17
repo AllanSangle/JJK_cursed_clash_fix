@@ -1,8 +1,14 @@
-# JJKNetLab — Cursed Clash disconnect experiment
+# JJKNetLab â€” Cursed Clash disconnect experiment
 
 A Windows mod for testing the game's `NoOutOfSyncError` flag when a private multiplayer group gets mid-match network errors.
 
 **Experimental: the flag has been enabled and independently verified on one PC. A fix for multiplayer disconnects has not yet been demonstrated.** This does not create a server or remove frame synchronization.
+
+## Investigate the disconnect â€” new in v0.2.0
+
+**Download the ZIP, extract it, close the game, and run `DIAGNOSE.cmd` on all four PCs.** Choose the same round name, unique `P1`â€“`P4` labels, and **baseline** for the first test. Launch the game normally and leave the diagnostic window open. After the error, press **E in that window**; it saves a ZIP automatically after 15 seconds. Send all four ZIPs for comparison.
+
+The diagnostic build records connection activity, input-frame progress, engine frame-rate windows, shutdown hooks and external system samples. The first baseline test turns the unsuccessful flag experiment off. Read the [complete test instructions and limits](docs/DIAGNOSTIC-TEST.md). It can narrow the cause but cannot guarantee an exact reason from native code the hooks do not observe.
 
 ## Install in three steps
 
@@ -12,15 +18,16 @@ A Windows mod for testing the game's `NoOutOfSyncError` flag when a private mult
 
 That's the whole installation. The button installs or updates the loader and mod, **enables the sync-error experiment**, and leaves timeouts unchanged. No Python, Git, separate mod-loader download, or manual DLL copying is needed. Run it from the extracted folder, not inside the ZIP.
 
-Steam libraries are detected automatically. If detection fails, the installer asks for the game folder: in Steam, right-click the game → **Manage → Browse local files**, then paste that folder's path. Keep the extracted package for the buttons below.
+Steam libraries are detected automatically. If detection fails, the installer asks for the game folder: in Steam, right-click the game â†’ **Manage â†’ Browse local files**, then paste that folder's path. Keep the extracted package for the buttons below.
 
 For an equivalent four-player test, **all four friends should install this version on the same supported build**. The experiment is currently only verified on the original test PC; installing it on one PC does not establish its behavior on other clients.
 
-## Four buttons
+## Launcher buttons
 
 | Button | What it does |
 | --- | --- |
 | `INSTALL.cmd` | Installs or updates and enables the experiment. Close the game first. |
+| `DIAGNOSE.cmd` | Sets up a controlled baseline/flag test and automatically packages its report. |
 | `DISABLE-EXPERIMENT.cmd` | Disables the experiment, keeps logging. Close the game and restart afterward. |
 | `COLLECT-LOGS.cmd` | Saves a local report under `reports`. Can run while the game is open. |
 | `UNINSTALL.cmd` | Removes this package's files and preserves original game files. Close the game first. |
