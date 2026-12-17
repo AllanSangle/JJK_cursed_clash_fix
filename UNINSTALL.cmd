@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title JJKNetLab 0.1.4
+title JJKNetLab 0.1.5
 echo Remove JJKNetLab. Close the game first.
 echo.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Manage.ps1" -Action Remove  -Interactive

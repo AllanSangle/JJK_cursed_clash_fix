@@ -1,6 +1,6 @@
 # Developer handoff
 
-Updated December 17, 2026. Release 0.1.4 simplifies installation; its runtime experiment is unchanged from the live-tested 0.1.3 implementation apart from the version label.
+Updated December 17, 2026. Release 0.1.5 fixes reuse of existing UE4SS installations; its runtime experiment is unchanged from the live-tested 0.1.3 implementation apart from the version label.
 
 ## Outcome and next step
 
@@ -63,9 +63,13 @@ The verifier discovers the actual process image and base address, hashes that im
 
 ## Installation and packaging
 
-`INSTALL.cmd` calls `Manage.ps1 -Action Setup -Mode Observe -SyncErrorExperiment -Interactive`. `Setup` chooses fresh install or update based on the ownership manifest. Missing automatic Steam discovery falls back to a folder prompt. An EXE path, game root, or `Binaries/Win64` is accepted. Existing unrelated loaders, edited owned files, unsupported executable hashes, and a running game block mutations.
+`INSTALL.cmd` calls `Manage.ps1 -Action Setup -Mode Observe -SyncErrorExperiment -Interactive`. `Setup` chooses fresh install or update based on the ownership manifest. Missing automatic Steam discovery falls back to a folder prompt. An EXE path, game root, or `Binaries/Win64` is accepted. Unknown loader binaries, custom mod-directory layouts, edited owned files, unsupported executable hashes, and a running game block mutations.
 
-The installer verifies the bundled UE4SS archive hash, installs only the required runtime files and this mod, tracks hashes of eleven owned files, and puts the proxy in place last on fresh install. Updates preserve backups under local `work`. Original game binaries, OnlineFix DLLs, saves and network settings are not modified. Updates without `-SyncErrorExperiment` disable it. Timeout-only `Mode` changes do not disable it.
+The installer verifies the bundled UE4SS archive hash, installs only the required runtime files and this mod, and puts a new proxy in place last. A clean install tracks eleven owned files. For an existing supported UE4SS runtime, `runtimeOwnership=shared` tracks only the five mod scripts and `enabled.txt`; existing settings, mod lists and other mods are never overwritten. Missing runtime support files are added but retained on mod removal. Updates preserve backups under local `work`. Original game binaries, OnlineFix DLLs, saves and network settings are not modified. Updates without `-SyncErrorExperiment` disable it. Timeout-only `Mode` changes do not disable it.
+
+The loader is recognized by exact proxy/runtime hashes, not the existence of a file named `dwmapi.dll`. Both binaries must match if present. The standard `ue4ss` layout with default mod directories is supported. Unsupported binaries return their SHA256 without replacing them. Existing mod-directory overrides or an unmanaged `JJKNetLab` folder are preserved and rejected before writes. Legacy manifests without the ownership field remain fully-owned installs.
+
+Shared installs use `enabled.txt` so no shared `mods.txt` rewrite/restore is needed. UE4SS v4's [start_mods implementation](https://github.com/UE4SS-RE/RE-UE4SS/blob/v4.0.0/UE4SS/src/UE4SSProgram.cpp) has a separate enabled.txt pass after parsing mod lists, skipping mods already started. Shared uninstall removes only owned mod files and archives only the JJKNetLab residual directory; it never renames the whole shared `ue4ss` tree.
 
 `COLLECT-LOGS.cmd` includes only JJKNetLab-tagged events and hashes of the game executable, OnlineFix64.dll and winmm.dll when present. The separate local status JSON contains an address and is excluded from reports. Uninstall checks hashes before deleting owned files and archives residual loader logs/cache.
 

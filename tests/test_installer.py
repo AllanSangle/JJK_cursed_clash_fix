@@ -5,6 +5,7 @@ import pathlib
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WORK = ROOT.parents[1] / 'work' / 'installer-tests'
@@ -88,7 +89,7 @@ class InstallerTests(unittest.TestCase):
         record_path.write_text(json.dumps(record))
         self.run_manager('Update')
         record = json.loads(record_path.read_text())
-        self.assertEqual(record['version'],'0.1.4')
+        self.assertEqual(record['version'],'0.1.5')
         self.assertEqual(record['mode'],'Observe')
         self.run_manager('Remove')
 
@@ -106,7 +107,7 @@ class InstallerTests(unittest.TestCase):
         record['version'] = '0.1.3'
         record_path.write_text(json.dumps(record))
         self.run_manager('Setup')
-        self.assertEqual(json.loads(record_path.read_text())['version'], '0.1.4')
+        self.assertEqual(json.loads(record_path.read_text())['version'], '0.1.5')
         self.run_manager('Remove')
 
     def test_experiment_rejects_wrong_build_before_install_or_update(self):
@@ -134,6 +135,111 @@ class InstallerTests(unittest.TestCase):
                                   user_input='\n', success=False)
         self.assertIn('Cancelled',result.stderr)
         self.assertFalse((self.game/'JJKNetLab-install.json').exists())
+
+    def seed_shared_runtime(self, names=None):
+        names = names or ['dwmapi.dll', 'ue4ss/UE4SS.dll', 'ue4ss/UE4SS-settings.ini',
+                          'ue4ss/LICENSE', 'ue4ss/UE4SS_SDK_Backends/UE4SS.json']
+        with zipfile.ZipFile(ROOT/'vendor/UE4SS_v4.0.0.zip') as archive:
+            for name in names:
+                destination = self.game/name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(archive.read(name))
+
+    def snapshot(self):
+        return {str(p.relative_to(self.game)):p.read_bytes() for p in self.game.rglob('*') if p.is_file()}
+
+    def assert_snapshot_preserved(self, before):
+        for relative, content in before.items():
+            self.assertEqual((self.game/relative).read_bytes(), content, relative)
+
+    def test_shared_ue4ss_install_update_remove_preserves_settings_and_other_mods(self):
+        self.seed_shared_runtime()
+        mods = self.game/'ue4ss/Mods'
+        (mods/'OtherMod/Scripts').mkdir(parents=True)
+        (mods/'OtherMod/Scripts/main.lua').write_text('-- existing mod')
+        (mods/'mods.txt').write_bytes(b'; preserve comments and line endings\r\nOtherMod : 1\r\nJJKNetLab : 0\r\n')
+        settings = self.game/'ue4ss/UE4SS-settings.ini'
+        settings.write_bytes(settings.read_bytes().replace(b'GuiConsoleEnabled = 0', b'GuiConsoleEnabled = 1'))
+        before = self.snapshot()
+        result = self.run_manager('Setup')
+        self.assertIn('Recognized existing UE4SS', result.stdout)
+        self.assert_snapshot_preserved(before)
+        state = json.loads((self.game/'JJKNetLab-install.json').read_text())
+        self.assertEqual(state['runtimeOwnership'], 'shared')
+        self.assertEqual(len(state['files']), 6)
+        self.assertTrue(all(f['path'].startswith('ue4ss\\Mods\\JJKNetLab\\') for f in state['files']))
+        self.assertTrue((mods/'JJKNetLab/enabled.txt').exists())
+        self.run_manager('Setup')
+        self.assert_snapshot_preserved(before)
+        (mods/'JJKNetLab/sync-experiment-status.json').write_text('{}')
+        self.run_manager('Remove')
+        self.assert_snapshot_preserved(before)
+        self.assertFalse((mods/'JJKNetLab').exists())
+        self.assertFalse((self.game/'JJKNetLab-install.json').exists())
+        self.assertTrue(list(self.game.glob('JJKNetLab-logs-*/sync-experiment-status.json')))
+        self.run_manager('Setup')
+        self.run_manager('Remove')
+        self.assert_snapshot_preserved(before)
+
+    def test_known_proxy_only_completes_runtime_and_keeps_it_on_uninstall(self):
+        self.seed_shared_runtime(['dwmapi.dll'])
+        before = self.snapshot()
+        self.run_manager('Setup')
+        self.assert_snapshot_preserved(before)
+        self.assertTrue((self.game/'ue4ss/UE4SS.dll').exists())
+        self.run_manager('Remove')
+        self.assert_snapshot_preserved(before)
+        self.assertTrue((self.game/'ue4ss/UE4SS.dll').exists())
+
+    def test_known_runtime_without_proxy_completed(self):
+        self.seed_shared_runtime(['ue4ss/UE4SS.dll'])
+        before = self.snapshot()
+        self.run_manager('Setup')
+        self.assert_snapshot_preserved(before)
+        self.assertTrue((self.game/'dwmapi.dll').exists())
+        self.run_manager('Remove')
+        self.assertTrue((self.game/'dwmapi.dll').exists())
+
+    def test_unknown_binary_beside_known_runtime_never_overwritten(self):
+        self.seed_shared_runtime()
+        for relative in ['dwmapi.dll', 'ue4ss/UE4SS.dll']:
+            target = self.game/relative
+            original = target.read_bytes()
+            target.write_bytes(b'unrecognized binary')
+            before = self.snapshot()
+            result = self.run_manager('Setup', success=False)
+            self.assertIn('SHA256:', result.stderr)
+            self.assertEqual(self.snapshot(), before)
+            target.write_bytes(original)
+
+    def test_custom_mod_directory_not_silently_ignored(self):
+        self.seed_shared_runtime()
+        settings = self.game/'ue4ss/UE4SS-settings.ini'
+        settings.write_text('[Overrides]\nModsFolderPath = ../MyCustomMods\n')
+        before = self.snapshot()
+        result = self.run_manager('Setup', success=False)
+        self.assertIn('custom mod directories', result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_existing_unmanaged_jjk_mod_preserved(self):
+        self.seed_shared_runtime()
+        script = self.game/'ue4ss/Mods/JJKNetLab/Scripts/main.lua'
+        script.parent.mkdir(parents=True)
+        script.write_text('-- user copy')
+        before = self.snapshot()
+        result = self.run_manager('Setup', success=False)
+        self.assertIn('without an installation record', result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_shared_runtime_change_blocks_update_but_not_mod_removal(self):
+        self.seed_shared_runtime()
+        self.run_manager('Setup')
+        (self.game/'ue4ss/UE4SS.dll').write_bytes(b'user updated UE4SS')
+        before = self.snapshot()
+        self.run_manager('Setup', success=False)
+        self.assertEqual(self.snapshot(), before)
+        self.run_manager('Remove')
+        self.assertEqual((self.game/'ue4ss/UE4SS.dll').read_bytes(), b'user updated UE4SS')
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

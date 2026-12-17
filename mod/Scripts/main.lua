@@ -1,4 +1,4 @@
--- JJKNetLab 0.1.4. Experimental UE4SS mod; not a replacement server.
+-- JJKNetLab 0.1.5. Experimental UE4SS mod; not a replacement server.
 -- Uses reflected properties only, with no hard-coded addresses or packet changes.
 local settings = require("settings")
 local policy = require("policy")
@@ -210,7 +210,7 @@ local function installHooks()
     end
 end
 
-log("version=0.1.4 mode=" .. tostring(settings.Mode) .. " grace_seconds=" .. tostring(settings.GraceSeconds))
+log("version=0.1.5 mode=" .. tostring(settings.Mode) .. " grace_seconds=" .. tostring(settings.GraceSeconds))
 log("experimental=true disconnect_cause_and_multiplayer_effect_not_yet_validated")
 
 for _, class in ipairs({"/Script/Engine.NetDriver", "/Script/OnlineSubsystemUtils.OnlineBeacon"}) do

@@ -73,8 +73,49 @@ function Assert-Closed([string]$Directory) {
 function Read-State([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { throw 'No JJKNetLab installation record was found.' }
     $record = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
-    if ($record.product -ne 'JJKNetLab' -or $record.version -notin @('0.1.0','0.1.1','0.1.2','0.1.3','0.1.4')) { throw 'Unrecognized installation record.' }
+    if ($record.product -ne 'JJKNetLab' -or $record.version -notin @('0.1.0','0.1.1','0.1.2','0.1.3','0.1.4','0.1.5')) { throw 'Unrecognized installation record.' }
     return $record
+}
+function Uses-SharedRuntime($Record) {
+    return ($null -ne $Record.PSObject.Properties['runtimeOwnership'] -and $Record.runtimeOwnership -eq 'shared')
+}
+function Check-ExistingRuntime([string]$Directory) {
+    # Recognize the actual binaries, not just a proxy DLL's filename.
+    $known = @{
+        'dwmapi.dll' = '21fafb3e49958e2b16721d57d5c1af3efcaaae6d91a430bb6124a67e80f5fb42'
+        'ue4ss\UE4SS.dll' = '3843d81a8280096b0de3c750eebf15507e374c250dc551cbf07e7be7acc1e2ba'
+    }
+    $recognized = $false
+    foreach ($relative in @('UE4SS.dll','UE4SS-settings.ini','override.txt')) {
+        if (Test-Path -LiteralPath (Safe-Child $Directory $relative)) {
+            throw "Existing $relative uses a different UE4SS layout. Preserving it; automatic reuse supports UE4SS v4.0.0 in the ue4ss folder."
+        }
+    }
+    foreach ($relative in $known.Keys) {
+        $path = Safe-Child $Directory $relative
+        if (Test-Path -LiteralPath $path) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Expected a file at $relative. No game files were changed." }
+            $hash = File-Hash $path
+            if ($hash -ne $known[$relative]) {
+                throw "Existing $relative is not the supported UE4SS v4.0.0 binary (SHA256: $hash). This installer will not overwrite it. Share this error for compatibility review."
+            }
+            $recognized = $true
+        }
+    }
+    $runtimeDir = Safe-Child $Directory 'ue4ss'
+    if ((Test-Path -LiteralPath $runtimeDir) -and -not $recognized) {
+        throw 'An existing ue4ss folder was found, but no supported UE4SS binary could be identified. Its contents were preserved.'
+    }
+    $settingsPath = Safe-Child $Directory 'ue4ss\UE4SS-settings.ini'
+    if (Test-Path -LiteralPath $settingsPath) {
+        $settings = [IO.File]::ReadAllText($settingsPath)
+        foreach ($match in [regex]::Matches($settings, '(?im)^[ \t]*[+-]?ModsFolderPaths?[ \t]*=[ \t]*([^;\r\n#]*)')) {
+            if ($match.Groups[1].Value.Trim().Trim('"')) {
+                throw 'UE4SS uses custom mod directories. Settings were preserved; this installer currently supports its default ue4ss\Mods directory only.'
+            }
+        }
+    }
+    return $recognized
 }
 function Save-State($Record, [string]$Path) { Write-Utf8 $Path ($Record | ConvertTo-Json -Depth 8) }
 function Set-Mode($Record, [string]$Directory, [string]$StatePath) {
@@ -124,10 +165,9 @@ switch ($Action) {
             Set-Mode (Read-State $statePath) $binaryDir $statePath
             break
         }
-        foreach ($relative in @('dwmapi.dll','ue4ss','UE4SS.dll','UE4SS-settings.ini','override.txt')) {
-            if (Test-Path -LiteralPath (Safe-Child $binaryDir $relative)) {
-                throw "Existing $relative found. This installer will not overwrite an existing loader/mod setup."
-            }
+        $sharedRuntime = Check-ExistingRuntime $binaryDir
+        if (Test-Path -LiteralPath (Safe-Child $binaryDir 'ue4ss\Mods\JJKNetLab')) {
+            throw 'JJKNetLab already exists without an installation record. Its files were preserved; review that existing mod before reinstalling.'
         }
         $archive = Join-Path $packageRoot 'vendor\UE4SS_v4.0.0.zip'
         if (-not (Test-Path -LiteralPath $archive) -or (File-Hash $archive) -ne $runtimeHash) {
@@ -149,29 +189,48 @@ switch ($Action) {
         foreach ($name in @('main.lua','policy.lua','settings.lua','sync_experiment.lua','sync_settings.lua')) {
             Copy-Item -LiteralPath (Join-Path $packageRoot "mod\Scripts\$name") -Destination (Join-Path $payload "ue4ss\Mods\JJKNetLab\Scripts\$name")
         }
-        Write-Utf8 (Join-Path $payload 'ue4ss\Mods\mods.txt') "JJKNetLab : 1`n"
+        if ($sharedRuntime) {
+            # v4 starts enabled.txt mods independently of mods.txt. Leave shared lists byte-for-byte intact.
+            Write-Utf8 (Join-Path $payload 'ue4ss\Mods\JJKNetLab\enabled.txt') ''
+        } else {
+            Write-Utf8 (Join-Path $payload 'ue4ss\Mods\mods.txt') "JJKNetLab : 1`n"
+        }
         Write-Utf8 (Join-Path $payload 'ue4ss\Mods\JJKNetLab\Scripts\settings.lua') "return { Mode = `"$Mode`", GraceSeconds = 60 }`n"
         Write-Utf8 (Join-Path $payload 'ue4ss\Mods\JJKNetLab\Scripts\sync_settings.lua') (Experiment-Settings)
         $files = @()
+        $copyFiles = @()
         foreach ($file in Get-ChildItem -LiteralPath $payload -Recurse -File) {
             $relative = $file.FullName.Substring($payload.Length + 1)
             $destination = Safe-Child $binaryDir $relative
+            $modFile = $relative.StartsWith('ue4ss\Mods\JJKNetLab\', [StringComparison]::OrdinalIgnoreCase)
+            if ($sharedRuntime -and -not $modFile -and (Test-Path -LiteralPath $destination)) { continue }
             if (Test-Path -LiteralPath $destination) { throw "Destination unexpectedly exists: $relative" }
-            $files += [pscustomobject]@{ path=$relative; sha256=(File-Hash $file.FullName) }
+            $entry = [pscustomobject]@{ path=$relative; sha256=(File-Hash $file.FullName) }
+            $copyFiles += $entry
+            # When completing an existing loader, its shared runtime remains after mod uninstall.
+            if (-not $sharedRuntime -or $modFile) { $files += $entry }
         }
-        $record = [pscustomobject]@{product='JJKNetLab';version='0.1.4';mode=$Mode;files=$files}
+        $ownership = if ($sharedRuntime) { 'shared' } else { 'owned' }
+        $record = [pscustomobject]@{product='JJKNetLab';version='0.1.5';mode=$Mode;runtimeOwnership=$ownership;files=$files}
         # Write a recovery record before copying. Install the proxy last, after all payload files.
         Save-State $record $statePath
-        foreach ($entry in @($files | Sort-Object @{Expression={if ($_.path -eq 'dwmapi.dll') {1} else {0}}})) {
+        foreach ($entry in @($copyFiles | Sort-Object @{Expression={if ($_.path -eq 'dwmapi.dll') {1} else {0}}})) {
             $dest = Safe-Child $binaryDir $entry.path
             New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($dest)) -Force | Out-Null
             Copy-Item -LiteralPath (Safe-Child $payload $entry.path) -Destination $dest
         }
         Write-Output "Installed JJKNetLab in $Mode mode. Start the game normally."
+        if ($sharedRuntime) { Write-Output 'Recognized existing UE4SS v4.0.0. Preserved its settings, mod lists and other mods; completed any missing runtime files.' }
         Write-Output 'This is an experimental mod. A successful install is not evidence that disconnects are fixed.'
     }
     'Update' {
         $record = Read-State $statePath
+        if (Uses-SharedRuntime $record) {
+            if (-not (Check-ExistingRuntime $binaryDir)) { throw 'The shared UE4SS runtime is no longer available.' }
+            foreach ($relative in @('dwmapi.dll','ue4ss\UE4SS.dll')) {
+                if (-not (Test-Path -LiteralPath (Safe-Child $binaryDir $relative))) { throw "Shared runtime file missing: $relative. Restore the existing UE4SS installation first." }
+            }
+        }
         foreach ($entry in $record.files) {
             $file = Safe-Child $binaryDir $entry.path
             if (-not (Test-Path -LiteralPath $file) -or (File-Hash $file) -ne $entry.sha256) {
@@ -199,10 +258,10 @@ switch ($Action) {
                 $record.files = @($record.files) + [pscustomobject]@{path=$relative;sha256=(File-Hash $file)}
             } else { $entry[0].sha256 = File-Hash $file }
         }
-        $record.version = '0.1.4'
+        $record.version = '0.1.5'
         Save-State $record $statePath
         Set-Mode $record $binaryDir $statePath
-        Write-Output 'Updated JJKNetLab to 0.1.4.'
+        Write-Output 'Updated JJKNetLab to 0.1.5.'
         Write-Output "NoOutOfSyncError experiment requested: $($SyncErrorExperiment.IsPresent)"
     }
     'Mode' { Set-Mode (Read-State $statePath) $binaryDir $statePath }
@@ -232,6 +291,7 @@ switch ($Action) {
     }
     'Remove' {
         $record = Read-State $statePath
+        $sharedRuntime = Uses-SharedRuntime $record
         # Preflight every file before deleting any. Changed files are preserved.
         foreach ($entry in $record.files) {
             $file = Safe-Child $binaryDir $entry.path
@@ -246,13 +306,22 @@ switch ($Action) {
         }
         Remove-Item -LiteralPath $statePath
         # Keep runtime-created logs/cache but free the original directory for reinstall.
-        $runtimeDir = Safe-Child $binaryDir 'ue4ss'
+        $runtimeDir = if ($sharedRuntime) { Safe-Child $binaryDir 'ue4ss\Mods\JJKNetLab' } else { Safe-Child $binaryDir 'ue4ss' }
         if (Test-Path -LiteralPath $runtimeDir) {
             $archiveName = 'JJKNetLab-logs-' + [Guid]::NewGuid().ToString('N')
             $archivePath = Safe-Child $binaryDir $archiveName
             if (Test-Path -LiteralPath $archivePath) { throw 'Archive destination unexpectedly exists.' }
-            Rename-Item -LiteralPath $runtimeDir -NewName $archiveName
+            if ($sharedRuntime) {
+                # Both absolute paths are checked by Safe-Child; move only this mod's residual logs/cache.
+                Move-Item -LiteralPath $runtimeDir -Destination $archivePath
+            } else {
+                Rename-Item -LiteralPath $runtimeDir -NewName $archiveName
+            }
         }
-        Write-Output 'JJKNetLab and its loader removed. Logs/cache were kept in a JJKNetLab-logs folder. Restart the game normally.'
+        if ($sharedRuntime) {
+            Write-Output 'JJKNetLab removed. Shared UE4SS, its settings, mod lists and other mods were preserved. Restart the game normally.'
+        } else {
+            Write-Output 'JJKNetLab and its loader removed. Logs/cache were kept in a JJKNetLab-logs folder. Restart the game normally.'
+        }
     }
 }

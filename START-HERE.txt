@@ -1,4 +1,4 @@
-JJKNetLab 0.1.4 - Windows PC
+JJKNetLab 0.1.5 - Windows PC
 
 1. Extract the entire ZIP (right-click > Extract All).
 2. Close Cursed Clash, then double-click INSTALL.cmd.
@@ -7,6 +7,9 @@ JJKNetLab 0.1.4 - Windows PC
 INSTALL.cmd installs or updates and ENABLES the NoOutOfSyncError experiment.
 Steam detection is automatic. If asked, paste the game's installation folder.
 No separate loader download, Python installation or DLL copying is required.
+An existing supported UE4SS v4.0.0 installation is reused; settings, mod lists
+and other mods are preserved. A recognized partial loader is completed.
+Uninstall keeps a reused/shared UE4SS installation in place.
 Each friend needs the same mod and supported executable build for a group test.
 
 EXPERIMENTAL: the flag was verified enabled on one PC, but multiplayer
